@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phone Clock</title>
+<style>
+body {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #101827;
+  color: white;
+  font-family: Arial;
+}
+#clock {
+  font-size: 15vw;
+  font-weight: bold;
+}
+</style>
+</head>
+<body>
+<div id="clock">00:00:00</div>
+<script>
+function updateClock() {
+  document.getElementById("clock").textContent =
+    new Date().toLocaleTimeString();
+}
+updateClock();
+setInterval(updateClock, 1000);
+</script>
+</body>
+</html>
