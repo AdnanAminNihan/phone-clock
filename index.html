@@ -1,35 +1,122 @@
+
 <!DOCTYPE html>
-<html>
+<html lang="bn">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Phone Clock</title>
 <style>
 body {
-  margin: 0;
-  height: 100vh;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  background: #101827;
+  font-family: Arial, sans-serif;
+  text-align: center;
+  padding: 30px 12px;
+  background: #f1f5f9;
+  color: #172554;
+}
+.card {
+  background: white;
+  padding: 24px;
+  border-radius: 16px;
+  max-width: 420px;
+  margin: auto;
+}
+button {
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 9px;
+  background: #2563eb;
   color: white;
-  font-family: Arial;
+  font-size: 16px;
 }
-#clock {
-  font-size: 15vw;
-  font-weight: bold;
-}
+#status { margin-top: 18px; }
+#ownerData { text-align: left; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
-<div id="clock">00:00:00</div>
-<script>
-function updateClock() {
-  document.getElementById("clock").textContent =
-    new Date().toLocaleTimeString();
+<div class="card">
+<h2>📱 Phone Clock</h2>
+<p id="status">Connecting...</p>
+<button id="ownerButton">Make this my owner phone</button>
+<div id="ownerData"></div>
+</div>
+
+<script type="module">
+import { initializeApp } from
+"https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+import { getAuth, signInAnonymously } from
+"https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+import { getDatabase, ref, set, onValue } from
+"https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyC9anPe4qQ3pGqdS3ZtOM-1Rl5-vReHQso",
+  authDomain: "phone-clock-sync.firebaseapp.com",
+  databaseURL: "https://phone-clock-sync-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "phone-clock-sync",
+  storageBucket: "phone-clock-sync.firebasestorage.app",
+  messagingSenderId: "905288001251",
+  appId: "1:905288001251:web:0576578bd52fd4e21107d6",
+  measurementId: "G-K2M2X03S5T"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+
+const status = document.getElementById("status");
+const ownerData = document.getElementById("ownerData");
+const ownerButton = document.getElementById("ownerButton");
+
+async function getUser() {
+  if (auth.currentUser) return auth.currentUser;
+  const result = await signInAnonymously(auth);
+  return result.user;
 }
-updateClock();
-setInterval(updateClock, 1000);
+
+async function start() {
+  const user = await getUser();
+
+  if (localStorage.getItem("pc_owner") === "yes") {
+    status.textContent = "Owner phone. Your UID:";
+    ownerData.textContent = user.uid;
+    ownerButton.style.display = "none";
+
+    onValue(ref(db, "incoming"), snapshot => {
+      const data = snapshot.val() || {};
+      ownerData.innerHTML = "<h3>Received phone times:</h3>";
+      for (const [id, item] of Object.entries(data)) {
+        const p = document.createElement("p");
+        p.textContent = item.time || "No time";
+        ownerData.appendChild(p);
+      }
+    }, error => {
+      status.textContent = "Database permission needs setup.";
+    });
+
+  } else {
+    status.textContent = "Automatically sending this phone's time.";
+    async function sendTime() {
+      const time = new Date().toLocaleString();
+      await set(ref(db, "incoming/" + user.uid), {
+        time: time,
+        updatedAt: Date.now()
+      });
+    }
+    await sendTime();
+    setInterval(() => sendTime().catch(console.error), 30000);
+  }
+}
+
+ownerButton.addEventListener("click", async () => {
+  localStorage.setItem("pc_owner", "yes");
+  location.reload();
+});
+
+start().catch(error => {
+  status.textContent = "Connection error: " + error.message;
+});
 </script>
 </body>
 </html>
+
+
