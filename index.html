@@ -1,122 +1,167 @@
 
 <!DOCTYPE html>
-<html lang="bn">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Phone Clock</title>
 <style>
-body {
-  font-family: Arial, sans-serif;
-  text-align: center;
-  padding: 30px 12px;
-  background: #f1f5f9;
-  color: #172554;
-}
-.card {
-  background: white;
-  padding: 24px;
-  border-radius: 16px;
-  max-width: 420px;
-  margin: auto;
-}
-button {
-  padding: 12px 18px;
-  border: 0;
-  border-radius: 9px;
-  background: #2563eb;
-  color: white;
-  font-size: 16px;
-}
-#status { margin-top: 18px; }
-#ownerData { text-align: left; overflow-wrap: anywhere; }
+body{font-family:Arial;text-align:center;padding:20px;background:#f1f5f9;color:#172554}
+.card{background:white;padding:20px;border-radius:16px;max-width:440px;margin:auto}
+button,select{padding:12px;margin:6px;border:0;border-radius:8px;background:#2563eb;color:white;font-size:15px}
+video{width:100%;max-width:360px;background:#111;border-radius:12px}
+img{max-width:100%;border-radius:10px}
+.clock{font-size:28px;font-weight:bold}
+.phone{padding:12px;background:#f1f5f9;margin:12px 0;border-radius:10px}
 </style>
 </head>
 <body>
 <div class="card">
 <h2>📱 Phone Clock</h2>
 <p id="status">Connecting...</p>
-<button id="ownerButton">Make this my owner phone</button>
 <div id="ownerData"></div>
+
+<div id="sender" hidden>
+<h3>Camera</h3>
+<select id="camera">
+<option value="user">Front camera</option>
+<option value="environment">Back camera</option>
+</select>
+<br>
+<button id="startCamera">Start camera</button>
+<br>
+<video id="video" autoplay playsinline hidden></video>
+<br>
+<button id="takePhoto" hidden>Take photo</button>
+<canvas id="canvas" hidden></canvas>
+<img id="preview" hidden>
+<br>
+<button id="sendPhoto" hidden>Send photo to owner</button>
+</div>
 </div>
 
 <script type="module">
-import { initializeApp } from
-"https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
-import { getAuth, signInAnonymously } from
-"https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-import { getDatabase, ref, set, onValue } from
-"https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js";
+import {initializeApp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+import {getDatabase,ref,update,onValue} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js";
 
-const firebaseConfig = {
-  apiKey: "AIzaSyC9anPe4qQ3pGqdS3ZtOM-1Rl5-vReHQso",
-  authDomain: "phone-clock-sync.firebaseapp.com",
-  databaseURL: "https://phone-clock-sync-default-rtdb.asia-southeast1.firebasedatabase.app",
-  projectId: "phone-clock-sync",
-  storageBucket: "phone-clock-sync.firebasestorage.app",
-  messagingSenderId: "905288001251",
-  appId: "1:905288001251:web:0576578bd52fd4e21107d6",
-  measurementId: "G-K2M2X03S5T"
+const firebaseConfig={
+apiKey:"AIzaSyC9anPe4qQ3pGqdS3ZtOM-1Rl5-vReHQso",
+authDomain:"phone-clock-sync.firebaseapp.com",
+databaseURL:"https://phone-clock-sync-default-rtdb.asia-southeast1.firebasedatabase.app",
+projectId:"phone-clock-sync",
+storageBucket:"phone-clock-sync.firebasestorage.app",
+messagingSenderId:"905288001251",
+appId:"1:905288001251:web:0576578bd52fd4e21107d6"
 };
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getDatabase(app);
+const OWNER_UID="CjdsUXWrrrZ4J42O8fEIyDtJwAk1";
+const app=initializeApp(firebaseConfig);
+const auth=getAuth(app);
+const db=getDatabase(app);
 
-const status = document.getElementById("status");
-const ownerData = document.getElementById("ownerData");
-const ownerButton = document.getElementById("ownerButton");
+const status=document.getElementById("status");
+const ownerData=document.getElementById("ownerData");
 
-async function getUser() {
-  if (auth.currentUser) return auth.currentUser;
-  const result = await signInAnonymously(auth);
-  return result.user;
+async function start(){
+const user=(await signInAnonymously(auth)).user;
+
+if(user.uid===OWNER_UID){
+status.textContent="Owner phone — Live dashboard";
+const clocks={};
+
+onValue(ref(db,"incoming"),snap=>{
+const data=snap.val()||{};
+ownerData.innerHTML="";
+for(const [id,item] of Object.entries(data)){
+if(id===OWNER_UID)continue;
+const box=document.createElement("div");
+box.className="phone";
+const clock=document.createElement("div");
+clock.className="clock";
+box.append("Connected phone");
+box.appendChild(clock);
+if(item.photo){
+const photo=document.createElement("img");
+photo.src=item.photo;
+photo.alt="Photo sent from connected phone";
+box.appendChild(photo);
 }
-
-async function start() {
-  const user = await getUser();
-
-  if (localStorage.getItem("pc_owner") === "yes") {
-    status.textContent = "Owner phone. Your UID:";
-    ownerData.textContent = user.uid;
-    ownerButton.style.display = "none";
-
-    onValue(ref(db, "incoming"), snapshot => {
-      const data = snapshot.val() || {};
-      ownerData.innerHTML = "<h3>Received phone times:</h3>";
-      for (const [id, item] of Object.entries(data)) {
-        const p = document.createElement("p");
-        p.textContent = item.time || "No time";
-        ownerData.appendChild(p);
-      }
-    }, error => {
-      status.textContent = "Database permission needs setup.";
-    });
-
-  } else {
-    status.textContent = "Automatically sending this phone's time.";
-    async function sendTime() {
-      const time = new Date().toLocaleString();
-      await set(ref(db, "incoming/" + user.uid), {
-        time: time,
-        updatedAt: Date.now()
-      });
-    }
-    await sendTime();
-    setInterval(() => sendTime().catch(console.error), 30000);
-  }
+ownerData.appendChild(box);
+clocks[id]={box,base:Date.parse(item.time),received:Date.now()};
 }
-
-ownerButton.addEventListener("click", async () => {
-  localStorage.setItem("pc_owner", "yes");
-  location.reload();
 });
 
-start().catch(error => {
-  status.textContent = "Connection error: " + error.message;
+setInterval(()=>{
+for(const item of Object.values(clocks)){
+item.box.querySelector(".clock").textContent=
+new Date(item.base+Date.now()-item.received).toLocaleTimeString();
+}
+},1000);
+
+}else{
+status.textContent="This phone is sending its time.";
+document.getElementById("sender").hidden=false;
+const path="incoming/"+user.uid;
+
+async function sendTime(){
+await update(ref(db,path),{
+time:new Date().toISOString(),
+updatedAt:Date.now()
 });
+}
+await sendTime();
+setInterval(()=>sendTime().catch(console.error),5000);
+
+let stream=null;
+let photoData=null;
+const video=document.getElementById("video");
+const canvas=document.getElementById("canvas");
+const preview=document.getElementById("preview");
+
+document.getElementById("startCamera").onclick=async()=>{
+try{
+stream=await navigator.mediaDevices.getUserMedia({
+video:{facingMode:document.getElementById("camera").value}
+});
+video.srcObject=stream;
+video.hidden=false;
+document.getElementById("takePhoto").hidden=false;
+status.textContent="Camera is on. You can take a photo.";
+}catch(e){
+status.textContent="Camera permission/error: "+e.message;
+}
+};
+
+document.getElementById("takePhoto").onclick=()=>{
+canvas.width=640;
+canvas.height=480;
+canvas.getContext("2d").drawImage(video,0,0,640,480);
+photoData=canvas.toDataURL("image/jpeg",0.6);
+preview.src=photoData;
+preview.hidden=false;
+document.getElementById("sendPhoto").hidden=false;
+status.textContent="Photo ready. Press Send photo to owner.";
+};
+
+document.getElementById("sendPhoto").onclick=async()=>{
+try{
+await update(ref(db,path),{photo:photoData,updatedAt:Date.now()});
+status.textContent="Photo sent to owner phone.";
+}catch(e){
+status.textContent="Photo send error: "+e.message;
+}
+};
+
+window.addEventListener("pagehide",()=>{
+if(stream)stream.getTracks().forEach(track=>track.stop());
+});
+}
+}
+start().catch(e=>status.textContent="Connection error: "+e.message);
 </script>
 </body>
 </html>
+
 
 
