@@ -2,166 +2,160 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Phone Clock</title>
-<style>
-body{font-family:Arial;text-align:center;padding:20px;background:#f1f5f9;color:#172554}
-.card{background:white;padding:20px;border-radius:16px;max-width:440px;margin:auto}
-button,select{padding:12px;margin:6px;border:0;border-radius:8px;background:#2563eb;color:white;font-size:15px}
-video{width:100%;max-width:360px;background:#111;border-radius:12px}
-img{max-width:100%;border-radius:10px}
-.clock{font-size:28px;font-weight:bold}
-.phone{padding:12px;background:#f1f5f9;margin:12px 0;border-radius:10px}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Phone Clock</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #101827;
+      color: white;
+      text-align: center;
+      padding: 25px;
+    }
+    h1 { color: #62d6ff; }
+    .clock {
+      font-size: 32px;
+      font-weight: bold;
+      margin: 20px 0;
+    }
+    .phone {
+      background: #1d2b40;
+      padding: 18px;
+      margin: 15px auto;
+      border-radius: 12px;
+      max-width: 400px;
+    }
+    button {
+      padding: 12px 20px;
+      border: 0;
+      border-radius: 8px;
+      background: #18a5d6;
+      color: white;
+      font-size: 16px;
+    }
+  </style>
 </head>
 <body>
-<div class="card">
-<h2>📱 Phone Clock</h2>
+
+<h1>Phone Clock</h1>
 <p id="status">Connecting...</p>
-<div id="ownerData"></div>
 
-<div id="sender" hidden>
-<h3>Camera</h3>
-<select id="camera">
-<option value="user">Front camera</option>
-<option value="environment">Back camera</option>
-</select>
-<br>
-<button id="startCamera">Start camera</button>
-<br>
-<video id="video" autoplay playsinline hidden></video>
-<br>
-<button id="takePhoto" hidden>Take photo</button>
-<canvas id="canvas" hidden></canvas>
-<img id="preview" hidden>
-<br>
-<button id="sendPhoto" hidden>Send photo to owner</button>
-</div>
+<div id="sender" class="phone" style="display:none">
+  <h2>This Phone</h2>
+  <div class="clock" id="myClock">--:--:--</div>
+  <p>Your time is being shared.</p>
 </div>
 
-<script type="module">
-import {initializeApp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
-import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-import {getDatabase,ref,update,onValue} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js";
+<div id="owner" style="display:none">
+  <h2>Received Phone Times</h2>
+  <div id="phones"></div>
+</div>
 
-const firebaseConfig={
-apiKey:"AIzaSyC9anPe4qQ3pGqdS3ZtOM-1Rl5-vReHQso",
-authDomain:"phone-clock-sync.firebaseapp.com",
-databaseURL:"https://phone-clock-sync-default-rtdb.asia-southeast1.firebasedatabase.app",
-projectId:"phone-clock-sync",
-storageBucket:"phone-clock-sync.firebasestorage.app",
-messagingSenderId:"905288001251",
-appId:"1:905288001251:web:0576578bd52fd4e21107d6"
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyC9anPe4qQ3pGqdS3ZtOM-1Rl5-vReHQso",
+  authDomain: "phone-clock-sync.firebaseapp.com",
+  databaseURL: "https://phone-clock-sync-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "phone-clock-sync",
+  storageBucket: "phone-clock-sync.firebasestorage.app",
+  messagingSenderId: "905288001251",
+  appId: "1:905288001251:web:0576578bd52fd4e21107d6",
+  measurementId: "G-K2M2X03S5T"
 };
 
-const OWNER_UID="CjdsUXWrrrZ4J42O8fEIyDtJwAk1";
-const app=initializeApp(firebaseConfig);
-const auth=getAuth(app);
-const db=getDatabase(app);
+firebase.initializeApp(firebaseConfig);
 
-const status=document.getElementById("status");
-const ownerData=document.getElementById("ownerData");
+const auth = firebase.auth();
+const db = firebase.database();
 
-async function start(){
-const user=(await signInAnonymously(auth)).user;
+const isOwner = new URLSearchParams(location.search).has("owner");
 
-if(user.uid===OWNER_UID){
-status.textContent="Owner phone — Live dashboard";
-const clocks={};
+auth.signInAnonymously().then(() => {
+  document.getElementById("status").textContent = "Connected";
 
-onValue(ref(db,"incoming"),snap=>{
-const data=snap.val()||{};
-ownerData.innerHTML="";
-for(const [id,item] of Object.entries(data)){
-if(id===OWNER_UID)continue;
-const box=document.createElement("div");
-box.className="phone";
-const clock=document.createElement("div");
-clock.className="clock";
-box.append("Connected phone");
-box.appendChild(clock);
-if(item.photo){
-const photo=document.createElement("img");
-photo.src=item.photo;
-photo.alt="Photo sent from connected phone";
-box.appendChild(photo);
-}
-ownerData.appendChild(box);
-clocks[id]={box,base:Date.parse(item.time),received:Date.now()};
-}
+  if (isOwner) {
+    document.getElementById("owner").style.display = "block";
+    showPhones();
+  } else {
+    document.getElementById("sender").style.display = "block";
+    startSharing();
+  }
+}).catch(error => {
+  document.getElementById("status").textContent =
+    "Connection error: " + error.message;
 });
 
-setInterval(()=>{
-for(const item of Object.values(clocks)){
-item.box.querySelector(".clock").textContent=
-new Date(item.base+Date.now()-item.received).toLocaleTimeString();
+function startSharing() {
+  const uid = auth.currentUser.uid;
+  const phoneRef = db.ref("incoming/" + uid);
+
+  function updateTime() {
+    const now = new Date();
+
+    document.getElementById("myClock").textContent =
+      now.toLocaleTimeString();
+
+    phoneRef.update({
+      time: now.toISOString(),
+      updatedAt: firebase.database.ServerValue.TIMESTAMP
+    }).catch(error => {
+      document.getElementById("status").textContent =
+        "Sharing error: " + error.message;
+    });
+  }
+
+  updateTime();
+  setInterval(updateTime, 1000);
 }
-},1000);
 
-}else{
-status.textContent="This phone is sending its time.";
-document.getElementById("sender").hidden=false;
-const path="incoming/"+user.uid;
+function showPhones() {
+  const phonesDiv = document.getElementById("phones");
 
-async function sendTime(){
-await update(ref(db,path),{
-time:new Date().toISOString(),
-updatedAt:Date.now()
-});
+  db.ref("incoming").on("value", snapshot => {
+    phonesDiv.innerHTML = "";
+
+    snapshot.forEach(child => {
+      const data = child.val();
+
+      if (!data || !data.time || !data.updatedAt) return;
+
+      const receivedAt = Date.now();
+      const phoneBox = document.createElement("div");
+      phoneBox.className = "phone";
+
+      const heading = document.createElement("h3");
+      heading.textContent = "Connected Phone";
+
+      const clock = document.createElement("div");
+      clock.className = "clock";
+
+      phoneBox.appendChild(heading);
+      phoneBox.appendChild(clock);
+      phonesDiv.appendChild(phoneBox);
+
+      function refreshClock() {
+        const elapsed = Date.now() - receivedAt;
+        const remoteTime = new Date(
+          new Date(data.time).getTime() + elapsed
+        );
+
+        clock.textContent = remoteTime.toLocaleTimeString();
+      }
+
+      refreshClock();
+      setInterval(refreshClock, 250);
+    });
+  }, error => {
+    document.getElementById("status").textContent =
+      "Read error: " + error.message;
+  });
 }
-await sendTime();
-setInterval(()=>sendTime().catch(console.error),5000);
-
-let stream=null;
-let photoData=null;
-const video=document.getElementById("video");
-const canvas=document.getElementById("canvas");
-const preview=document.getElementById("preview");
-
-document.getElementById("startCamera").onclick=async()=>{
-try{
-stream=await navigator.mediaDevices.getUserMedia({
-video:{facingMode:document.getElementById("camera").value}
-});
-video.srcObject=stream;
-video.hidden=false;
-document.getElementById("takePhoto").hidden=false;
-status.textContent="Camera is on. You can take a photo.";
-}catch(e){
-status.textContent="Camera permission/error: "+e.message;
-}
-};
-
-document.getElementById("takePhoto").onclick=()=>{
-canvas.width=640;
-canvas.height=480;
-canvas.getContext("2d").drawImage(video,0,0,640,480);
-photoData=canvas.toDataURL("image/jpeg",0.6);
-preview.src=photoData;
-preview.hidden=false;
-document.getElementById("sendPhoto").hidden=false;
-status.textContent="Photo ready. Press Send photo to owner.";
-};
-
-document.getElementById("sendPhoto").onclick=async()=>{
-try{
-await update(ref(db,path),{photo:photoData,updatedAt:Date.now()});
-status.textContent="Photo sent to owner phone.";
-}catch(e){
-status.textContent="Photo send error: "+e.message;
-}
-};
-
-window.addEventListener("pagehide",()=>{
-if(stream)stream.getTracks().forEach(track=>track.stop());
-});
-}
-}
-start().catch(e=>status.textContent="Connection error: "+e.message);
 </script>
+
 </body>
 </html>
-
-
-
